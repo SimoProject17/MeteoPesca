@@ -661,6 +661,7 @@
       </div>
     </div>
     <div class="topbar-right">
+      <button class="icon-btn" id="btn-apk-top" title="Installa / Scarica APK Android">🤖 APK</button>
       <button class="icon-btn" id="btn-share-top" title="Condividi app">📤</button>
       <button class="icon-btn" id="btn-toggle-view" title="Cambia vista PC / Smartphone">💻 PC</button>
       <button class="icon-btn" id="btn-refresh-top" title="Aggiorna dati">↻</button>
@@ -684,6 +685,7 @@
     <button class="nav-btn" data-view="calendario">📅 Calendario Pesca & Luna</button>
     <button class="nav-btn" data-view="spot">📍 Gestione Spot & Batimetria</button>
     <div style="margin-top:auto;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12);display:flex;flex-direction:column;gap:6px;">
+      <button class="nav-btn" id="btn-install-apk-sidebar" style="background:rgba(245,158,11,0.24);color:#fef3c7;">🤖 Installa / Scarica APK</button>
       <button class="nav-btn" id="btn-install-sidebar" style="background:rgba(16,185,129,0.22);color:#d1fae5;">📲 Installa App</button>
       <button class="nav-btn" id="btn-share-sidebar" style="background:rgba(14,165,233,0.2);color:#e0f2fe;">📤 Condividi App</button>
     </div>
@@ -703,6 +705,7 @@
           </div>
         </div>
         <div class="install-actions">
+          <button id="btn-install-apk">🤖 APK</button>
           <button id="btn-install-pwa">Installa App</button>
           <button id="btn-dismiss-install" title="Chiudi">✕</button>
         </div>
@@ -960,6 +963,27 @@
     </div>
   </div>
 
+  <!-- APK Modal -->
+  <div id="apk-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:1500;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#fff;color:#0f172a;max-width:460px;width:100%;border-radius:18px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="font-weight:800;font-size:17px;">🤖 Installazione Android (APK)</div>
+        <button id="btn-close-apk" style="background:#e2e8f0;border:none;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;">✕</button>
+      </div>
+      <p style="font-size:13px;color:#334155;line-height:1.5;margin:0 0 12px 0;">
+        Un singolo file <b>.html</b> non può generare autonomamente un pacchetto <b>.apk</b> firmato nel browser. Puoi però:
+      </p>
+      <ol style="font-size:13px;color:#1e293b;line-height:1.55;padding-left:18px;margin:0 0 14px 0;">
+        <li><b>Installazione diretta (consigliata):</b> usa il tasto <i>Installa App</i> per installare la PWA come app Android.</li>
+        <li><b>Generare l'APK reale (TWA):</b> pubblica <code>index.html</code> + <code>icon.png</code> su GitHub Pages, poi inserisci l'URL su <b>PWABuilder</b> per scaricare l'APK/AAB.</li>
+      </ol>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="btn-apk-modal-install" class="btn-primary" style="flex:1;">📲 Installa ora</button>
+        <a href="https://www.pwabuilder.com/" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="flex:1;justify-content:center;">🌐 Apri PWABuilder</a>
+      </div>
+    </div>
+  </div>
+
   <div id="status-toast" class="status-toast"></div>
 
   <!-- Leaflet JS -->
@@ -1121,6 +1145,23 @@
       }
 
       $("btn-install-pwa").addEventListener("click", triggerInstallPrompt);
+
+      // --- APK Button & Modal ---
+      function openApkModal() {
+        const m = $("apk-modal");
+        if (m) m.style.display = "flex";
+      }
+      function closeApkModal() {
+        const m = $("apk-modal");
+        if (m) m.style.display = "none";
+      }
+      $("btn-apk-top").onclick = openApkModal;
+      $("btn-install-apk").onclick = openApkModal;
+      $("btn-install-apk-sidebar").onclick = () => { closeSidebar(); openApkModal(); };
+      $("btn-close-apk").onclick = closeApkModal;
+      $("apk-modal").onclick = (e) => { if (e.target === $("apk-modal")) closeApkModal(); };
+      $("btn-apk-modal-install").onclick = () => { closeApkModal(); triggerInstallPrompt(); };
+
       $("btn-install-sidebar").addEventListener("click", () => { closeSidebar(); triggerInstallPrompt(); });
 
       $("btn-dismiss-install").addEventListener("click", () => {
