@@ -479,14 +479,14 @@
     .tide-time { font-size: 18px; font-weight: 800; color: #0f172a; margin: 2px 0; }
     .tide-height { font-size: 11px; color: #0284c7; font-weight: 600; }
 
-    /* Force Desktop (PC) 3 columns x 2 rows */
+    /* Force Desktop (PC) 2 columns x 3 rows */
     body.force-desktop .hero {
       grid-template-columns: 1.15fr 1fr;
       padding: 14px 18px;
     }
     body.force-desktop .cards-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
     }
     body.force-desktop .card {
       padding: 12px 14px;
@@ -646,6 +646,7 @@
       </div>
     </div>
     <div class="topbar-right">
+      <button class="icon-btn" id="btn-share-top" title="Condividi app">📤</button>
       <button class="icon-btn" id="btn-toggle-view" title="Cambia vista PC / Smartphone">💻 PC</button>
       <button class="icon-btn" id="btn-refresh-top" title="Aggiorna dati">↻</button>
     </div>
@@ -667,6 +668,9 @@
     <button class="nav-btn" data-view="tattica">🎣 Assistente Tattico & Prede</button>
     <button class="nav-btn" data-view="calendario">📅 Calendario Pesca & Luna</button>
     <button class="nav-btn" data-view="spot">📍 Gestione Spot & Batimetria</button>
+    <div style="margin-top:auto;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12);">
+      <button class="nav-btn" id="btn-share-sidebar" style="background:rgba(14,165,233,0.2);color:#e0f2fe;">📤 Condividi App</button>
+    </div>
   </aside>
 
   <!-- Scaled Wrapper -->
@@ -1433,6 +1437,35 @@
         localStorage.setItem("meteo_view_mode", state.viewMode);
         applyViewMode();
       };
+
+      // --- Condivisione App (Web Share API + fallback appunti) ---
+      async function shareApp() {
+        const shareUrl = location.href.split("#")[0];
+        const shareData = {
+          title: "Meteo Mare Live & Pesca",
+          text: `Guarda le condizioni meteo-marine per ${state.name} su Meteo Mare Live & Pesca!`,
+          url: shareUrl
+        };
+        if (navigator.share) {
+          try {
+            await navigator.share(shareData);
+          } catch (err) {
+            if (err && err.name !== "AbortError") toast("Condivisione non riuscita.");
+          }
+        } else if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(shareUrl);
+            toast("Link dell'app copiato negli appunti!");
+          } catch {
+            toast("Copia manualmente l'indirizzo dalla barra del browser.");
+          }
+        } else {
+          toast("Copia manualmente l'indirizzo dalla barra del browser.");
+        }
+      }
+
+      $("btn-share-top").onclick = shareApp;
+      $("btn-share-sidebar").onclick = () => { closeSidebar(); shareApp(); };
 
       $("btn-refresh").onclick = fetchData;
       $("btn-refresh-top").onclick = fetchData;
