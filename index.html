@@ -1443,29 +1443,63 @@
         applyViewMode();
       };
 
-      // --- Condivisione App (Web Share API + fallback appunti) ---
+      // --- Condivisione App (Web Share API + fallback appunti + modale manuale) ---
+      function copyFallback(url, text) {
+        const payload = `${text} ${url}`.trim();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(
+            () => toast("Link copiato negli appunti!"),
+            () => prompt("Copia il link dell'app:", url)
+          );
+          return;
+        }
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          toast("Link copiato negli appunti!");
+        } catch {
+          prompt("Copia il link dell'app:", url);
+        }
+      }
+
       async function shareApp() {
-        const shareUrl = location.href.split("#")[0];
-        const shareData = {
-          title: "Meteo Mare Live & Pesca",
-          text: `Guarda le condizioni meteo-marine per ${state.name} su Meteo Mare Live & Pesca!`,
-          url: shareUrl
-        };
-        if (navigator.share) {
+        const rawUrl = location.href.split("#")[0];
+        const isHttp = /^https?:\/\//i.test(rawUrl);
+        const shareText = `Guarda le condizioni meteo-marine per ${state.name} su Meteo Mare Live & Pesca!`;
+
+        if (navigator.share && isHttp) {
           try {
-            await navigator.share(shareData);
+            await navigator.share({
+              title: "Meteo Mare Live & Pesca",
+              text: shareText,
+              url: rawUrl
+            });
+            return;
           } catch (err) {
-            if (err && err.name !== "AbortError") toast("Condivisione non riuscita.");
+            if (err && err.name === "AbortError") return;
+            // Alcuni browser/PWA rifiutano share({url}) se l'origine è restrittiva: riprova con solo testo
+            try {
+              await navigator.share({
+                title: "Meteo Mare Live & Pesca",
+                text: `${shareText} ${rawUrl}`
+              });
+              return;
+            } catch (err2) {
+              if (err2 && err2.name === "AbortError") return;
+            }
           }
-        } else if (navigator.clipboard && navigator.clipboard.writeText) {
-          try {
-            await navigator.clipboard.writeText(shareUrl);
-            toast("Link dell'app copiato negli appunti!");
-          } catch {
-            toast("Copia manualmente l'indirizzo dalla barra del browser.");
-          }
+        }
+
+        if (isHttp) {
+          copyFallback(rawUrl, shareText);
         } else {
-          toast("Copia manualmente l'indirizzo dalla barra del browser.");
+          toast("Carica l'app su HTTPS (es. GitHub Pages) per condividere il link.");
         }
       }
 
