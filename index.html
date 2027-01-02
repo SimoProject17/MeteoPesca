@@ -661,6 +661,7 @@
       </div>
     </div>
     <div class="topbar-right">
+      <button class="icon-btn" id="btn-install-top" title="Installa app sul telefono" style="background:#10b981;border-color:#34d399;color:#fff;">📲 Installa</button>
       <button class="icon-btn" id="btn-apk-top" title="Installa / Scarica APK Android">🤖 APK</button>
       <button class="icon-btn" id="btn-share-top" title="Condividi app">📤</button>
       <button class="icon-btn" id="btn-toggle-view" title="Cambia vista PC / Smartphone">💻 PC</button>
@@ -861,13 +862,39 @@
             <div class="tag-row" id="m-score-tags"></div>
           </div>
         </div>
+
+        <!-- Striscia rapida ora per ora (Meteo, Vento, Onde) -->
+        <div class="card" style="margin-top:14px;">
+          <div class="card-header">
+            <div class="card-title">Andamento Ora per Ora — Meteo, Vento & Onde</div>
+            <span class="badge" id="home-hourly-badge">24 ore</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ora</th>
+                  <th>Meteo</th>
+                  <th>Temp</th>
+                  <th>Vento</th>
+                  <th>Raffiche</th>
+                  <th>Onda</th>
+                  <th>Dir. Onda</th>
+                  <th>Periodo</th>
+                  <th>Pressione</th>
+                </tr>
+              </thead>
+              <tbody id="home-hourly-tbody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- VIEW 2: PREVISIONI 24 ORE -->
       <section id="view-orarie" class="view-section">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Previsioni Orarie (24 Ore)</div>
+            <div class="card-title">Previsioni Orarie: Meteo, Vento e Onde (24 Ore)</div>
             <span class="badge" id="hourly-date-badge">Oggi</span>
           </div>
           <div class="table-wrap">
@@ -875,10 +902,12 @@
               <thead>
                 <tr>
                   <th>Ora</th>
+                  <th>Meteo</th>
                   <th>Temp</th>
                   <th>Vento</th>
                   <th>Raffiche</th>
                   <th>Onda</th>
+                  <th>Dir. Onda</th>
                   <th>Periodo</th>
                   <th>Pressione</th>
                 </tr>
@@ -995,28 +1024,22 @@
       try {
         const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#1e40af"/><text x="50%" y="56%" font-size="96" text-anchor="middle" dominant-baseline="middle">🌊</text></svg>`;
         const iconUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(iconSvg);
-        const manifest = {
-          name: "Meteo Mare Live & Pesca",
-          short_name: "Meteo Mare",
-          start_url: "./",
-          display: "standalone",
-          background_color: "#0f172a",
-          theme_color: "#1e40af",
-          icons: [
-            { src: "./icon.png", sizes: "192x192", type: "image/png", purpose: "any maskable" },
-            { src: "./icon.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }
-          ]
-        };
-        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-        const link = document.createElement("link");
-        link.rel = "manifest";
-        link.href = URL.createObjectURL(manifestBlob);
-        document.head.appendChild(link);
+        const manifestLink = document.createElement("link");
+        manifestLink.rel = "manifest";
+        manifestLink.href = "./manifest.webmanifest";
+        document.head.appendChild(manifestLink);
 
+        // Registra Service Worker reale (se presente ./sw.js) o blob fallback su HTTPS
         if ("serviceWorker" in navigator && location.protocol === "https:") {
-          const swCode = `self.addEventListener('fetch', e => {});`;
-          const swBlob = new Blob([swCode], { type: "text/javascript" });
-          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+          const swUrl = new URL("./sw.js", location.href).href;
+          fetch(swUrl, { cache: "no-store" })
+            .then((r) => {
+              if (r.ok) return navigator.serviceWorker.register("./sw.js", { scope: "./" });
+              const swCode = `self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(self.clients.claim())); self.addEventListener('fetch', e => {});`;
+              const swBlob = new Blob([swCode], { type: "text/javascript" });
+              return navigator.serviceWorker.register(URL.createObjectURL(swBlob), { scope: "./" });
+            })
+            .catch(() => {});
         }
       } catch (e) {}
 
@@ -1089,10 +1112,32 @@
         if (state.viewMode === "desktop") applyViewMode();
       });
 
-      // --- PWA Install (automatica dove supportato + fallback iOS/desktop) ---
+      // --- PWA Install (1 click su Android/Chrome/Edge + fallback iOS + pacchetto bundle) ---
       const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
       const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
       const installDismissed = sessionStorage.getItem("meteo_install_dismissed") === "1";
+
+      function syncInstallUi() {
+        const topBtn = $("btn-install-top");
+        if (isStandalone) {
+          if (topBtn) topBtn.style.display = "none";
+          $("install-banner").classList.remove("visible");
+          return;
+        }
+        if (state.deferredPrompt) {
+          $("install-banner-sub").textContent = "Pronta: tocca 'Installa App' per aggiungerla subito alla Home.";
+          $("btn-install-pwa").textContent = "Installa App";
+          if (!installDismissed) $("install-banner").classList.add("visible");
+        } else if (isIos) {
+          $("install-banner-sub").textContent = "Su Safari: tocca Condividi (↑) → Aggiungi alla schermata Home.";
+          $("btn-install-pwa").textContent = "Come installare";
+          if (!installDismissed) $("install-banner").classList.add("visible");
+        } else {
+          $("install-banner-sub").textContent = "Apri su Chrome/Edge HTTPS per installazione con 1 click (o menu ⋮ → Installa app).";
+          $("btn-install-pwa").textContent = "Installa App";
+          if (!installDismissed) $("install-banner").classList.add("visible");
+        }
+      }
 
       async function triggerInstallPrompt() {
         if (isStandalone) {
@@ -1100,51 +1145,44 @@
           return;
         }
         if (state.deferredPrompt) {
-          state.deferredPrompt.prompt();
-          const { outcome } = await state.deferredPrompt.userChoice;
-          if (outcome === "accepted") {
-            $("install-banner").classList.remove("visible");
-            toast("Installazione avviata!");
+          try {
+            state.deferredPrompt.prompt();
+            const { outcome } = await state.deferredPrompt.userChoice;
+            if (outcome === "accepted") {
+              $("install-banner").classList.remove("visible");
+              const topBtn = $("btn-install-top");
+              if (topBtn) topBtn.style.display = "none";
+              toast("Installazione avviata!");
+            }
+          } catch (e) {
+            toast("Usa il menu del browser (⋮) → Installa app.");
           }
           state.deferredPrompt = null;
+          syncInstallUi();
         } else if (isIos) {
           toast("Su iPhone/iPad: tocca Condividi (↑) → Aggiungi alla schermata Home.");
         } else {
-          toast("Per installare: menu del browser → Installa app / Aggiungi a Home.");
+          toast("Per l'installazione con 1 click serve HTTPS + manifest.webmanifest + sw.js (oppure menu ⋮ → Installa app).");
         }
       }
 
       window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
         state.deferredPrompt = e;
-        if (!isStandalone && !installDismissed) {
-          $("install-banner-sub").textContent = "Pronta per l'installazione automatica su questo dispositivo.";
-          $("install-banner").classList.add("visible");
-          // Tentativo automatico al primo tocco/click utile se non già rifiutato
-          const autoOnce = () => {
-            document.removeEventListener("pointerdown", autoOnce);
-            if (state.deferredPrompt && !sessionStorage.getItem("meteo_auto_prompt_shown")) {
-              sessionStorage.setItem("meteo_auto_prompt_shown", "1");
-              triggerInstallPrompt();
-            }
-          };
-          document.addEventListener("pointerdown", autoOnce, { once: true });
-        }
+        syncInstallUi();
       });
 
       window.addEventListener("appinstalled", () => {
         $("install-banner").classList.remove("visible");
+        const topBtn = $("btn-install-top");
+        if (topBtn) topBtn.style.display = "none";
         state.deferredPrompt = null;
         toast("Meteo Mare & Pesca installata!");
       });
 
-      if (!isStandalone && isIos && !installDismissed) {
-        $("install-banner-sub").textContent = "Su Safari: tocca Condividi (↑) e poi 'Aggiungi a schermata Home'.";
-        $("btn-install-pwa").textContent = "Come installare";
-        $("install-banner").classList.add("visible");
-      }
-
+      $("btn-install-top").addEventListener("click", triggerInstallPrompt);
       $("btn-install-pwa").addEventListener("click", triggerInstallPrompt);
+      syncInstallUi();
 
       // --- APK Button & Modal ---
       function openApkModal() {
@@ -1417,26 +1455,42 @@
           <span class="mini-tag">${press >= 1012 ? "Pressione stabile" : "Pressione in calo"}</span>
         `;
 
-        // Hourly Table
+        // Hourly Tables (Panoramica Live + Previsioni 24 Ore)
         const startIdx = Math.max(0, w.hourly.time.findIndex((t) => t.startsWith(dateStr)));
-        $("hourly-date-badge").textContent = targetDate.toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+        const dateLabelShort = targetDate.toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+        $("hourly-date-badge").textContent = dateLabelShort;
+        const homeBadge = $("home-hourly-badge");
+        if (homeBadge) homeBadge.textContent = dateLabelShort;
+
+        const nowHour = state.dayOffset === 0 ? new Date().getHours() : -1;
         let rows = "";
         for (let h = 0; h < 24; h++) {
           const i = startIdx + h;
           if (!w.hourly.time[i]) break;
+          const [hwDesc, hwIcon] = weatherCodeInfo(w.hourly.weather_code[i] ?? 0);
+          const hWindKmh = w.hourly.wind_speed_10m[i] ?? 0;
+          const hWindKt = Math.round(hWindKmh / 1.852);
+          const hWindDir = degToCompass(w.hourly.wind_direction_10m[i]);
+          const hGustKt = Math.round((w.hourly.wind_gusts_10m[i] ?? hWindKmh) / 1.852);
           const mWh = m?.hourly?.wave_height?.[i];
           const mWp = m?.hourly?.wave_period?.[i];
-          rows += `<tr>
-            <td><b>${String(h).padStart(2, "0")}:00</b></td>
-            <td>${Math.round(w.hourly.temperature_2m[i])}°C</td>
-            <td>${Math.round(w.hourly.wind_speed_10m[i] / 1.852)} kt ${degToCompass(w.hourly.wind_direction_10m[i])}</td>
-            <td>${Math.round(w.hourly.wind_gusts_10m[i] / 1.852)} kt</td>
-            <td>${mWh != null ? mWh.toFixed(1) + " m" : "-"}</td>
+          const mWd = m?.hourly?.wave_direction?.[i];
+          const rowBg = h === nowHour ? ' style="background:#eff6ff;"' : "";
+          rows += `<tr${rowBg}>
+            <td><b>${String(h).padStart(2, "0")}:00</b>${h === nowHour ? ' <span class="badge">Ora</span>' : ""}</td>
+            <td>${hwIcon} ${hwDesc}</td>
+            <td><b>${Math.round(w.hourly.temperature_2m[i])}°C</b></td>
+            <td>${hWindKt} kt ${hWindDir} <span style="color:#64748b;font-size:11px;">(${Math.round(hWindKmh)} km/h)</span></td>
+            <td>${hGustKt} kt</td>
+            <td><b>${mWh != null ? mWh.toFixed(1) + " m" : "-"}</b></td>
+            <td>${mWd != null ? degToCompass(mWd) + " (" + Math.round(mWd) + "°)" : "-"}</td>
             <td>${mWp != null ? mWp.toFixed(1) + " s" : "-"}</td>
             <td>${Math.round(w.hourly.pressure_msl[i])} hPa</td>
           </tr>`;
         }
         $("hourly-tbody").innerHTML = rows;
+        const homeTbody = $("home-hourly-tbody");
+        if (homeTbody) homeTbody.innerHTML = rows;
 
         // Tactical
         const preds = wh != null && wh >= 0.8 ? "Spigola, Sarago, Orata in scaduta" : "Orata, Mormora, Sarago, Seppia (alba/tramonto)";
